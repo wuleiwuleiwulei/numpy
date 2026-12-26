@@ -391,6 +391,35 @@ class TestNonarrayArgs:
         B[0] = 1j
         assert_almost_equal(np.var(B), 0.25)
 
+    @pytest.mark.parametrize("size", [4095, 4096, 8191, 8192, 8193, 16385, 1000001])
+    def test_var_contiguous_pairwise(self, size):
+        arr = np.random.default_rng(123).normal(size=(1, size))
+        expected = np.square(arr - arr.mean(keepdims=True)).sum() / np.intp(size)
+        assert_equal(arr.var(), expected)
+        assert_equal(arr.std(), np.sqrt(expected))
+
+    def test_var_large_fallback(self):
+        arr = np.arange(8192, dtype=np.float64).reshape(64, 128)
+        assert_equal(arr[:, ::2].var(), arr[:, ::2].copy().var())
+        assert_equal(arr.var(mean=np.zeros((1, 1))), np.square(arr).mean())
+        arr[0, 0] = 1e200
+        with np.errstate(over="raise"):
+            with pytest.raises(FloatingPointError, match="overflow"):
+                arr.var()
+
+    def test_var_neon(self):
+        from numpy._core import _multiarray_umath as um
+        if not hasattr(um, "_variance_neon"):
+            pytest.skip("requires AArch64 NEON")
+        arr = np.random.default_rng(123).normal(size=(64, 128))
+        mean = arr.mean()
+        assert_equal(um._variance_neon(arr, mean), np.square(arr - mean).sum())
+        assert um._variance_neon(arr[:, ::2], mean) is None
+        assert um._variance_neon(arr.astype(np.float32), mean) is None
+        assert um._variance_neon(arr, np.inf) is None
+        arr[0, 0] = 1e200
+        assert um._variance_neon(arr, mean) is None
+
     def test_std_with_mean_keyword(self):
         # Setting the seed to make the test reproducible
         rng = np.random.RandomState(1234)

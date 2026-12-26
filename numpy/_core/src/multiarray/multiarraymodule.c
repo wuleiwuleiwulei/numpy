@@ -85,6 +85,7 @@ NPY_NO_EXPORT int NPY_NUMUSERTYPES = 0;
 #include "umathmodule.h"
 
 #include "unique.h"
+#include "variance_neon.h"
 
 /*
  *****************************************************************************
@@ -4957,6 +4958,9 @@ array__wrapfunc(PyObject *self,
 
 
 static struct PyMethodDef array_module_methods[] = {
+#ifdef NPY_HAVE_VARIANCE_NEON
+    {"_variance_neon", array_variance_neon, METH_VARARGS, NULL},
+#endif
     {"_wrapfunc",
         (PyCFunction)array__wrapfunc,
         METH_FASTCALL | METH_KEYWORDS, NULL},

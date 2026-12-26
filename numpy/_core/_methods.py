@@ -9,11 +9,13 @@ import warnings
 from contextlib import nullcontext
 
 import numpy as np
+from numpy._core import _multiarray_umath
 from numpy._core import multiarray as mu, numerictypes as nt, umath as um
 from numpy._core.multiarray import asanyarray
 from numpy._globals import _NoValue
 
 # save those O(100) nanoseconds!
+_variance_neon = getattr(_multiarray_umath, '_variance_neon', None)
 bool_dt = mu.dtype("bool")
 umr_maximum = um.maximum.reduce
 umr_minimum = um.minimum.reduce
@@ -175,6 +177,16 @@ def _var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *,
             arrmean = arrmean.dtype.type(arrmean / rcount)
         else:
             arrmean = arrmean / rcount
+
+    # Avoid allocating the squared-deviations array for large images.
+    if (_variance_neon is not None and mean is None and axis is None
+            and dtype is None and out is None and where is True
+            and keepdims is False and type(ddof) is int and ddof == 0
+            and type(arr) is mu.ndarray and arr.ndim == 2
+            and arr.size >= 4096 and arr.dtype == nt.float64):
+        total = _variance_neon(arr, arrmean.item())
+        if total is not None:
+            return nt.float64(total) / rcount
 
     # Compute sum of squared deviations from mean
     # Note that x may not be inexact and that we need it to be an array,
